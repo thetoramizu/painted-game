@@ -1,3 +1,4 @@
+import { CommonModule } from '@angular/common';
 import { Component, Input, Output, EventEmitter, ElementRef, inject } from '@angular/core';
 
 const DIE_FACE_INTERVAL_MS = 60;
@@ -6,6 +7,7 @@ const BOARD_DIE_DISPLAY_DURATION_MS = 900;
 @Component({
   selector: 'app-dice',
   standalone: true,
+  imports: [CommonModule],
   templateUrl: './dice.component.html',
   styleUrl: './dice.component.css',
 })

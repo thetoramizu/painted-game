@@ -3,12 +3,10 @@
 <div class="dice" [class.rolling]="rolling" [class.settled]="!rolling && result !== undefined">
   <div class="dice-inner">
     <!-- Six faces, chacune affichant le bon nombre de points via ::before -->
-    <div
-      class="face"
-      *ngFor="let i of [1, 2, 3, 4, 5, 6]"
-      [ngClass]="'face-'+i"
-    >
-      <span class="pips" [ngClass]="'pips-'+i'></span>
-    </div>
+    @for (face of [1, 2, 3, 4, 5, 6]; track face) {
+      <div class="face" [class.face-]="face">
+        <span class="pips" [class.pips-]="face"></span>
+      </div>
+    }
   </div>
 </div>
