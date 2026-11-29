@@ -1,0 +1,12 @@
+<!-- Dé 3D autonome, uniquement CSS + HTML Angular -->
+<!-- Le cube tourne pendant le lancer, puis se pose sur la face résultat -->
+<div class="dice" [class.rolling]="rolling" [class.settled]="!rolling && result !== undefined">
+  <div class="dice-inner">
+    <!-- Six faces, chacune affichant le bon nombre de points via ::before -->
+    @for (face of [1, 2, 3, 4, 5, 6]; track face) {
+      <div class="face" [class.face-]="face">
+        <span class="pips" [class.pips-]="face"></span>
+      </div>
+    }
+  </div>
+</div>
