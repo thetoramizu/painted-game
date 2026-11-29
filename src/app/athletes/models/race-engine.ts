@@ -32,7 +32,12 @@ export interface TurnInput {
 export function createRace(players: { seat: number; pseudo: string; athlete: AthleteId }[]): RaceState {
   const racers = [...players]
     .sort((a, b) => a.seat - b.seat)
-    .map((player) => ({ ...player, position: 0, finishRank: null, bronze: 0 }));
+    .map((player) => ({
+      ...player,
+      position: 0,
+      finishRank: null,
+      bronze: player.athlete === 'sisyphe' ? 4 : 0,
+    }));
   return {
     phase: 'playing',
     turnSeat: racers[0].seat,
@@ -61,6 +66,22 @@ export function playTurn(state: RaceState, input: TurnInput): RaceState {
   }
   if (input.useJog && mover.athlete !== 'genie') {
     throw new Error("Seul le Génie peut avancer sans lancer le dé.");
+  }
+
+  if (mover.athlete === 'sisyphe' && !input.useJog && input.roll === 6) {
+    mover.position = 0;
+    if (mover.bronze > 0) {
+      mover.bronze -= 1;
+      events.push(
+        `${mover.pseudo} obtient un 6, se téléporte au Départ et perd 1 point Bronze (${mover.bronze} restant).`,
+      );
+    } else {
+      events.push(
+        `${mover.pseudo} obtient un 6 et se téléporte au Départ ; il n'a plus de point Bronze à perdre.`,
+      );
+    }
+
+    return { ...withRaceEnd(racers, input.seat), events, revision: state.revision + 1 };
   }
 
   if (mover.athlete === 'docteur-fusee' && isAloneInLastPlace(racers, mover)) {

@@ -6,23 +6,35 @@ import {
   EffectRef,
   Injector,
   OnDestroy,
+  ViewChild,
   effect,
   inject,
   signal,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import Phaser from 'phaser';
-import { GAME_SCENE_KEY, GameScene, PLAYER_COLORS, type TrackRacer } from './phaser-game';
+import { AthleteDie } from './athlete-die';
+import {
+  GAME_SCENE_KEY,
+  GameScene,
+  PLAYER_COLORS,
+  RACER_MOVE_DURATION_MS,
+  type TrackRacer,
+} from './phaser-game';
+import { DEFAULT_BOARD_ID } from '../engine/boards';
 import { RaceService } from '../services/race.service';
 import { RoomService } from '../services/room.service';
 import type { AthleteId } from '../models/athletes';
 import type { Racer } from '../models/race-engine';
 
+const DICE_FACE_INTERVAL_MS = 60;
+const BOARD_DIE_DISPLAY_DURATION_MS = 900;
+
 @Component({
   selector: 'app-game',
   templateUrl: './game.html',
   styleUrl: './game.css',
-  imports: [RouterLink],
+  imports: [RouterLink, AthleteDie],
 })
 export class Game implements AfterViewInit, OnDestroy {
   protected readonly raceService = inject(RaceService);
@@ -30,8 +42,9 @@ export class Game implements AfterViewInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly elementRef = inject(ElementRef);
   private readonly injector = inject(Injector);
+
+  private gameContainer?: ElementRef<HTMLDivElement>;
 
   protected readonly roomCode = signal('');
   protected readonly rolling = signal(false);
@@ -40,35 +53,34 @@ export class Game implements AfterViewInit, OnDestroy {
   protected readonly returning = signal(false);
   protected readonly actionError = signal<string | null>(null);
   protected readonly lastRoll = signal<{ roll: number; useJog: boolean } | null>(null);
+  protected readonly rollingFace = signal(1);
+  protected readonly rollingUseJog = signal(false);
+  protected readonly boardDieFace = signal<number | null>(null);
 
   private game?: Phaser.Game;
   private scene?: GameScene;
   private syncBoardEffect?: EffectRef;
   private destroyed = false;
   private turnAnimationTimeout: ReturnType<typeof setTimeout> | null = null;
+  private boardDieTimeout: ReturnType<typeof setTimeout> | null = null;
+  private diceFaceInterval: ReturnType<typeof setInterval> | null = null;
+  private finishDiceAnimation?: () => void;
+
+  @ViewChild('gameContainer')
+  set gameContainerElement(element: ElementRef<HTMLDivElement> | undefined) {
+    this.gameContainer = element;
+    if (element && !this.game) {
+      this.initPhaser();
+    } else if (!element && this.game) {
+      this.cleanupPhaser();
+    }
+  }
 
   ngAfterViewInit(): void {
     const code = this.route.snapshot.paramMap.get('code') ?? '';
     this.roomCode.set(code);
     void this.initializeRace(code);
 
-    // Surveiller l'apparition d'une course pour créer le canvas Phaser,
-    // et le détruire si la course s'arrête.
-    // Maintenant, on lance manuellement la vérification après que ngAfterViewInit soit complet
-    effect(() => {
-      // Attendre que setup() soit défini (c'est-à-dire que startSetup a fini)
-      if (!this.raceService.setup()) {
-        return; // Ne rien faire tant que la partie n'est pas en setup
-      }
-      const race = this.raceService.race();
-      if (race && !this.game) {
-        this.initPhaser();
-      } else if (!race && this.game) {
-        this.cleanupPhaser();
-      }
-    }, { injector: this.injector });
-
-    // Synchroniser le canvas dès que la course est en cours.
     this.syncBoardEffect = effect(
       () => {
         const race = this.raceService.race();
@@ -87,8 +99,9 @@ export class Game implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.destroyed = true;
-    if (this.turnAnimationTimeout) clearTimeout(this.turnAnimationTimeout);
-    this.turnAnimationTimeout = null;
+    this.cancelDiceAnimationWait();
+    this.stopDiceFaceAnimation();
+    this.clearBoardDieTimeout();
     this.raceService.unsubscribeFromRoomPicks();
     this.raceService.unsubscribeFromRace();
     this.game?.destroy(true);
@@ -140,25 +153,63 @@ export class Game implements AfterViewInit, OnDestroy {
 
   private async takeTurn(useJog: boolean): Promise<void> {
     if (this.rolling()) return;
+    this.clearBoardDieTimeout();
+    this.boardDieFace.set(null);
+    this.rollingUseJog.set(useJog);
     this.rolling.set(true);
     this.actionError.set(null);
-    this.scene?.animateRoll(1);
+    this.rollingFace.set(1);
+    this.diceFaceInterval = setInterval(() => {
+      this.rollingFace.update((face) => (face % 6) + 1);
+    }, DICE_FACE_INTERVAL_MS);
     try {
-      await new Promise<void>((resolve) => {
-        this.turnAnimationTimeout = setTimeout(() => {
-          this.turnAnimationTimeout = null;
-          resolve();
-        }, 500);
-      });
-      if (this.destroyed) return;
       const result = await this.raceService.playMyTurn(useJog);
+      if (this.destroyed) return;
+      await this.waitForDiceAnimation();
+      if (this.destroyed) return;
       this.lastRoll.set(result);
-      this.scene?.setDieFace(result.roll);
+      if (!result.useJog) {
+        this.boardDieFace.set(result.roll);
+        this.boardDieTimeout = setTimeout(() => {
+          this.boardDieTimeout = null;
+          this.boardDieFace.set(null);
+        }, BOARD_DIE_DISPLAY_DURATION_MS);
+      }
     } catch (error) {
+      if (this.destroyed) return;
       this.actionError.set(error instanceof Error ? error.message : 'Impossible de jouer ce tour.');
     } finally {
+      this.stopDiceFaceAnimation();
       this.rolling.set(false);
     }
+  }
+
+  private waitForDiceAnimation(): Promise<void> {
+    return new Promise((resolve) => {
+      this.finishDiceAnimation = resolve;
+      this.turnAnimationTimeout = setTimeout(() => {
+        this.turnAnimationTimeout = null;
+        this.finishDiceAnimation = undefined;
+        resolve();
+      }, RACER_MOVE_DURATION_MS);
+    });
+  }
+
+  private cancelDiceAnimationWait(): void {
+    if (this.turnAnimationTimeout) clearTimeout(this.turnAnimationTimeout);
+    this.turnAnimationTimeout = null;
+    this.finishDiceAnimation?.();
+    this.finishDiceAnimation = undefined;
+  }
+
+  private stopDiceFaceAnimation(): void {
+    if (this.diceFaceInterval) clearInterval(this.diceFaceInterval);
+    this.diceFaceInterval = null;
+  }
+
+  private clearBoardDieTimeout(): void {
+    if (this.boardDieTimeout) clearTimeout(this.boardDieTimeout);
+    this.boardDieTimeout = null;
   }
 
   protected lastRollLabel(): string | null {
@@ -245,7 +296,7 @@ export class Game implements AfterViewInit, OnDestroy {
       finished: racer.finishRank !== null,
     }));
     const turnSeat = race.phase === 'playing' ? race.turnSeat : null;
-    this.scene.syncRacers(trackRacers, turnSeat, this.statusMessage());
+    this.scene.syncRacers(trackRacers, turnSeat, DEFAULT_BOARD_ID);
   }
 
   private async initializeRace(code: string): Promise<void> {
@@ -274,11 +325,14 @@ export class Game implements AfterViewInit, OnDestroy {
   }
 
   private initPhaser(): void {
+    const parent = this.gameContainer?.nativeElement;
+    if (!parent) throw new Error('Le conteneur du plateau Phaser est introuvable.');
+
     this.game = new Phaser.Game({
       type: Phaser.CANVAS,
-      width: 800,
-      height: 480,
-      parent: this.elementRef.nativeElement.querySelector('.game-container') ?? this.elementRef.nativeElement,
+      width: 1200,
+      height: 420,
+      parent,
       scene: [GameScene],
       backgroundColor: '#fff7e8',
       scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },

@@ -3,7 +3,7 @@
 }
 
 .race {
-  max-width: 1180px;
+  max-width: 1500px;
   margin: 0 auto;
   padding: 40px 24px 72px;
   display: flex;
@@ -166,25 +166,26 @@ h1 {
 }
 
 /* Course */
-.board {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
-  gap: 20px;
-  align-items: start;
-}
-
-@media (max-width: 900px) {
-  .board {
-    grid-template-columns: 1fr;
-  }
-}
-
 .game-container {
+  position: relative;
   width: 100%;
-  aspect-ratio: 5 / 3;
+  aspect-ratio: 20 / 7;
   border-radius: 18px;
   overflow: hidden;
   background: var(--color-background);
+  border: 2px solid var(--color-border);
+}
+
+.race-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+}
+
+.side-panel,
+.events,
+.message-card {
+  background: var(--color-surface);
   border: 2px solid var(--color-border);
 }
 
@@ -192,31 +193,51 @@ h1 {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  background: var(--color-surface);
-  border: 2px solid var(--color-border);
+  min-width: 0;
   border-radius: 18px;
   padding: 18px;
 }
 
+.round-summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
 .dice {
-  align-self: center;
-  min-width: 84px;
-  text-align: center;
-  font-size: 22px;
+  display: flex;
+  flex: 0 0 96px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 96px;
   font-weight: 800;
-  padding: 14px 18px;
-  border-radius: 14px;
+  padding: 8px;
+  border-radius: 18px;
   background: var(--color-accent);
   color: var(--color-ink);
+  box-shadow: 0 5px 0 rgba(31, 29, 43, 0.14);
 }
 
-.dice.rolling {
-  animation: pulse 0.5s ease-in-out infinite alternate;
+.dice.is-rolling {
+  animation: dice-tumble 0.35s cubic-bezier(0.35, 0, 0.65, 1) infinite;
 }
 
-@keyframes pulse {
-  from { transform: scale(1); }
-  to { transform: scale(1.08); }
+.dice-label {
+  font-size: 11px;
+}
+
+.dice-face {
+  font-size: 36px;
+  line-height: 1;
+}
+
+@keyframes dice-tumble {
+  0%, 100% { transform: translateY(0) rotate(0) scale(1); }
+  22% { transform: translateY(-13px) rotate(95deg) scale(1.08); }
+  48% { transform: translateY(0) rotate(205deg) scale(0.96); }
+  72% { transform: translateY(-7px) rotate(305deg) scale(1.04); }
 }
 
 .turn-actions {
@@ -244,6 +265,14 @@ h1 {
   background: var(--color-background);
 }
 
+.racer-details {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+
 .standings-row.is-turn {
   outline: 2px solid var(--color-primary);
 }
@@ -257,8 +286,15 @@ h1 {
 
 .name {
   font-weight: 700;
-  flex: 1;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.athlete-name {
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -266,6 +302,7 @@ h1 {
 .pos {
   font-size: 13px;
   color: var(--color-muted);
+  text-align: right;
 }
 
 .finish-card {
@@ -276,9 +313,9 @@ h1 {
 }
 
 .events {
-  align-self: center;
-  max-width: 640px;
-  width: 100%;
+  min-width: 0;
+  padding: 18px;
+  border-radius: 18px;
 }
 
 .events summary {
@@ -299,8 +336,6 @@ h1 {
 
 .message-card {
   text-align: center;
-  background: var(--color-surface);
-  border: 2px solid var(--color-border);
   border-radius: 22px;
   padding: 40px 32px;
   display: flex;
@@ -312,4 +347,44 @@ h1 {
 .message-card p {
   color: var(--color-muted);
   margin: 0;
+}
+
+@media (max-width: 900px) {
+  .race-bottom {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .race {
+    padding: 24px 12px 48px;
+    gap: 20px;
+  }
+
+  .game-container {
+    aspect-ratio: 2 / 1;
+    min-height: 180px;
+  }
+
+  .round-summary {
+    align-items: flex-start;
+  }
+
+  .dice {
+    flex-basis: 80px;
+    min-height: 80px;
+  }
+
+  .dice-face {
+    font-size: 30px;
+  }
+
+  .side-panel,
+  .events {
+    padding: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dice.is-rolling { animation: none; }
 }

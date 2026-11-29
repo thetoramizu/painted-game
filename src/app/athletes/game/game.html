@@ -52,16 +52,33 @@
     } @else if (raceService.race(); as race) {
       <header class="race-header compact">
         <h1>Athlètes de compète</h1>
-        <p class="intro">{{ statusMessage() }}</p>
       </header>
 
-      <div class="board">
+      <section class="game-board" aria-label="Plateau de course">
         <div #gameContainer class="game-container"></div>
+        @if ((!rollingUseJog() && rolling()) || boardDieFace() !== null) {
+          <app-athlete-die
+            [rolling]="rolling()"
+            [result]="boardDieFace() ?? rollingFace()"
+            aria-hidden="true"
+          />
+        }
+      </section>
 
+      <div class="race-bottom">
         <aside class="side-panel">
-          @if (lastRollLabel()) {
-            <div class="dice" [class.rolling]="rolling()">{{ lastRollLabel() }}</div>
-          }
+          <div class="round-summary">
+            <div class="dice" [class.is-rolling]="rolling()" aria-live="polite">
+              <span class="dice-label">
+                {{ rolling() ? 'Ça roule !' : (lastRollLabel() ?? (race.phase === 'finished' ? 'Course terminée' : 'Prochain lancer')) }}
+              </span>
+              <span class="dice-face">
+                {{ rolling() ? rollingFace() : (lastRoll()?.useJog ? '+5' : (lastRoll()?.roll ?? '🎲')) }}
+              </span>
+            </div>
+            <span class="hint">{{ statusMessage() }}</span>
+          </div>
+
           <div class="turn-actions">
             @if (isMyTurn()) {
               <button type="button" class="btn btn-primary" [disabled]="rolling()" (click)="rollDice()">
@@ -81,7 +98,10 @@
             @for (racer of rankedRacers(); track racer.seat) {
               <li class="standings-row" [class.is-turn]="race.turnSeat === racer.seat && race.phase === 'playing'">
                 <span class="dot" [style.background]="colorHex(racer.seat)"></span>
-                <span class="name">{{ racer.pseudo }}</span>
+                <span class="racer-details">
+                  <span class="name">{{ racer.pseudo }}</span>
+                  <span class="athlete-name">{{ raceService.athleteOf(racer.athlete)?.name }}</span>
+                </span>
                 <span class="pos">
                   @if (racer.finishRank !== null) {
                     {{ ordinal(racer.finishRank) }} · {{ raceService.pointsOf(racer) }} pts
@@ -114,16 +134,16 @@
             </div>
           }
         </aside>
-      </div>
 
-      <details class="events">
-        <summary>Journal de la course</summary>
-        <ul>
-          @for (event of raceEvents(); track $index) {
-            <li>{{ event }}</li>
-          }
-        </ul>
-      </details>
+        <details class="events" open>
+          <summary>Journal de la course</summary>
+          <ul>
+            @for (event of raceEvents(); track $index) {
+              <li>{{ event }}</li>
+            }
+          </ul>
+        </details>
+      </div>
     }
   } @else {
     <section class="message-card">
